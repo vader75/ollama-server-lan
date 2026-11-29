@@ -22,11 +22,10 @@ VRAM from `nvidia-smi` with the model resident (desktop baseline ≈ 1.5 GiB).
 
 ## Tuned config (2026-11-29, current)
 
-`OLLAMA_CONTEXT_LENGTH=32768`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`,
+`OLLAMA_CONTEXT_LENGTH=16384`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`,
 `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_KEEP_ALIVE=-1`.
 
-- gemma4:12b @32K: **10,377 / 11,264 MiB** (~890 MiB headroom), warm 51.5–58.3 tok/s,
-  prefill 494–552 tok/s — speed unchanged vs f16 KV, prefill better.
+- gemma4:12b @16K: **10,200 / 11,264 MiB** (~1,060 MiB headroom), warm ~91 tok/s.
 - f16 KV at 32K was 10,759 MiB (~500 MiB headroom) — q8_0 KV reclaims ~380 MiB.
 - First generation after load is slow (~2–10 tok/s once) while weights stage; ignore it.
 
