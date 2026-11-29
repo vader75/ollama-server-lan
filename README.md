@@ -14,6 +14,14 @@ ollama-manager.cmd        (or: .venv\Scripts\python app.py)
 Then open http://127.0.0.1:8787. Point other devices on the LAN at
 `http://<this-pc-ip>:11434` (shown on the Status and API tabs).
 
+## Installed Windows app
+
+Deployed copy: `D:\Applications\OllamaLANManager` (bundled runtime, launcher exe,
+Start Menu shortcut **"Ollama LAN Manager"**). Launching it starts the panel server
+windowless and opens the browser; launching again just reopens the panel. Both copies
+share the same config/data at `D:\AppData\ollama-server-lan` — run one at a time.
+Re-deploy after code changes with `deploy.cmd` (source of truth: this repo).
+
 ## What it manages
 
 | Tab | What you can do |

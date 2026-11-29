@@ -16,10 +16,18 @@ if not exist "%DEST%\runtime\Scripts\pythonw.exe" (
   "%DEST%\runtime\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r "%SRC%requirements.txt"
 )
 
+rem Launcher exe (single-instance, opens the panel in the browser)
+set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
+if exist "%CSC%" (
+  "%CSC%" /nologo /target:winexe /out:"%DEST%\OllamaLANManager.exe" "%SRC%launcher.cs"
+) else (
+  echo csc.exe not found - skipping launcher exe
+)
+
 set ICON=%LOCALAPPDATA%\Programs\Ollama\ollama.exe,0
 if not exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" set ICON=%DEST%\runtime\Scripts\pythonw.exe,0
 
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:APPDATA+'\Microsoft\Windows\Start Menu\Programs\Ollama LAN Manager.lnk'); $s.TargetPath='%DEST%\runtime\Scripts\pythonw.exe'; $s.Arguments='\"%DEST%\app\app.py\"'; $s.WorkingDirectory='%DEST%\app'; $s.IconLocation='%ICON%'; $s.Description='Ollama LAN Manager'; $s.Save()"
+powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:APPDATA+'\Microsoft\Windows\Start Menu\Programs\Ollama LAN Manager.lnk'); $s.TargetPath='%DEST%\OllamaLANManager.exe'; $s.WorkingDirectory='%DEST%'; $s.IconLocation='%ICON%'; $s.Description='Ollama LAN Manager'; $s.Save()"
 
 echo Installed to %DEST%  (Start Menu: "Ollama LAN Manager")
 endlocal

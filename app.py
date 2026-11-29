@@ -535,9 +535,10 @@ async def ollama_proxy(path: str, request: Request):
 
 def main() -> None:
     # Running windowless via pythonw.exe: sys.stdout/stderr are None and any
-    # write (banner, uvicorn logs) would crash the app. Redirect to a file.
+    # write (banner, uvicorn logs) would crash the app. Redirect as TEXT
+    # (binary mode would make print()/logging raise TypeError and die silently).
     if sys.stdout is None or sys.stderr is None:
-        logh = open(CONFIG_DIR / "manager.log", "ab")
+        logh = open(CONFIG_DIR / "manager.log", "a", encoding="utf-8", errors="replace")
         sys.stdout = logh
         sys.stderr = logh
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
