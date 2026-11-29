@@ -29,7 +29,22 @@ VRAM from `nvidia-smi` with the model resident (desktop baseline ≈ 1.5 GiB).
 - f16 KV at 32K was 10,759 MiB (~500 MiB headroom) — q8_0 KV reclaims ~380 MiB.
 - First generation after load is slow (~2–10 tok/s once) while weights stage; ignore it.
 
+## qwen3.5:9b vs gemma4:12b @16K (2026-11-29, measured)
+
+| | gemma4:12b (8.02 GB) | qwen3.5:9b (6.55 GB) |
+|---|---|---|
+| VRAM @16K ctx | 10,268 MiB | **8,241 MiB (−2.0 GiB)** |
+| Warm gen tok/s | ~91 | 65.8–69.1 |
+| Cold load | ~8 s | 19.5 s |
+| Badges | thinking, tools, vision | thinking, tools, vision |
+
+qwen3.5:9b sanity: clean one-sentence prose, correct math with visible thinking process.
+Frees ~2 GiB of the card at 16K ctx for ~25% lower tok/s. Quality gap vs gemma4:12b not
+benchmarked (no reachable head-to-head; tier guides put qwen3.5:9b top of the 8 GB tier,
+gemma4:12b top of the 12 GB tier). Also unmeasured: gemma4:e4b-it-qat (6.1 GB),
+ornith-1.5:9b (6.6 GB), bonsai-2:4b (1.6 GB).
+
 ## Not tested
 
-qwen3.5:9b (6.6 GB), bonsai-2:27b MoE (8.3 GB), qwen2.5-coder:14b (9.0 GB),
+bonsai-2:27b MoE (8.3 GB), qwen2.5-coder:14b (9.0 GB),
 context >8K, parallel multi-client load. gpt-oss:20b (14 GB) does not fit this GPU.
