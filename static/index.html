@@ -627,16 +627,14 @@ function fillModelSelects() {
 $("#btnLoad").onclick = async () => {
   const model = $("#runModel").value;
   if (!model) return;
-  const keep = $("#runKeepAlive").value.trim() || "10m";
-  const body = {model, keep_alive: keep, prompt: "", stream:false};
-  const opts = {};
-  if ($("#runCtx").value) opts.num_ctx = +$("#runCtx").value;
-  if ($("#runGpu").value) opts.num_gpu = +$("#runGpu").value;
-  if (Object.keys(opts).length) body.options = opts;
-  $("#runMsg").innerHTML = `<span class="spinner"></span> loading ${model}…`;
+  const body = {model, keep_alive: $("#runKeepAlive").value.trim() || "10m", options: {}};
+  if ($("#runCtx").value) body.options.num_ctx = +$("#runCtx").value;
+  if ($("#runGpu").value) body.options.num_gpu = +$("#runGpu").value;
+  $("#runMsg").innerHTML = `<span class="spinner"></span> unloading others, loading ${model}…`;
   try {
-    await api("/api/ollama/api/generate", {method:"POST", body: JSON.stringify(body)});
-    $("#runMsg").textContent = `✓ ${model} loaded (keep_alive ${keep})`;
+    const r = await apiJson("/api/load", {method:"POST", body: JSON.stringify(body)});
+    $("#runMsg").textContent = `✓ ${model} resident` +
+      (r.gpu ? ` (GPU ${r.gpu.used_mb} / ${r.gpu.total_mb} MiB)` : "");
     loadRunner();
   } catch (e) { $("#runMsg").textContent = "Error: " + e.message; }
 };
@@ -644,8 +642,9 @@ $("#btnUnloadSel").onclick = async () => {
   const sel = document.querySelector("input[name=psm]:checked");
   if (!sel) { $("#runMsg").textContent = "Select a loaded model first."; return; }
   const name = sel.value;
+  $("#runMsg").innerHTML = `<span class="spinner"></span> unloading ${name}…`;
   try {
-    await api("/api/ollama/api/generate", {method:"POST", body: JSON.stringify({model:name, keep_alive:0})});
+    await apiJson("/api/unload", {method:"POST", body: JSON.stringify({model:name})});
     $("#runMsg").textContent = `✓ ${name} unloaded`; loadRunner();
   } catch (e) { $("#runMsg").textContent = "Error: " + e.message; }
 };

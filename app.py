@@ -22,7 +22,7 @@ from typing import Any, AsyncIterator, Optional
 import httpx
 import psutil
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 APP_DIR = Path(__file__).resolve().parent
@@ -382,8 +382,9 @@ def server_start(request: Request, force: bool = False):
 
     env = server_env()
     flags = subprocess.CREATE_NO_WINDOW
+    log = open(CONFIG_DIR / "ollama-serve.log", "ab")
     proc = subprocess.Popen([str(exe), "serve"], env=env, cwd=str(exe.parent),
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            stdout=log, stderr=subprocess.STDOUT,
                             creationflags=flags)
     STATE.update({"pid": proc.pid, "started_at": time.time()})
     save_state(STATE)
@@ -428,6 +429,98 @@ def server_adopt(request: Request):
     STATE.update({"pid": pid, "started_at": time.time()})
     save_state(STATE)
     return {"ok": True, "pid": pid}
+
+
+# --------------------------------------------------------------------------- routes: ollama proxy
+
+def _ollama_sync(method: str, path: str, body: Optional[dict] = None, timeout: float = 120):
+    r = httpx.request(method, f"{ollama_base()}{path}",
+                      content=json.dumps(body).encode() if body is not None else None,
+                      headers={"Content-Type": "application/json"}, timeout=timeout)
+    try:
+        return r.json()
+    except ValueError:
+        return {}
+
+
+def _resident() -> list[str]:
+    try:
+        return [m["name"] for m in _ollama_sync("GET", "/api/ps").get("models", [])]
+    except (httpx.HTTPError, ValueError):
+        return []
+
+
+@app.post("/api/load")
+def api_load(request: Request, body: dict = Body(...)):
+    """Deterministic model load: unload others, confirm VRAM drained, load, verify resident.
+
+    Sync def -> runs in FastAPI's threadpool, so the sleeps don't block the event loop.
+    """
+    check_auth(request)
+    model = body.get("model")
+    if not model:
+        raise HTTPException(400, "model required")
+    # Ollama rejects "-1"/"0" as strings (400): they must be numbers. Duration
+    # strings like "10m" stay strings.
+    keep = body.get("keep_alive") or "10m"
+    if isinstance(keep, str) and keep.lstrip("-").isdigit():
+        keep = int(keep)
+    opts = {k: v for k, v in (body.get("options") or {}).items() if v not in ("", None)}
+
+    # 1) release everything else (retry: release is not idempotent under concurrency)
+    for _ in range(3):
+        others = [m for m in _resident() if m != model]
+        if not others:
+            break
+        for name in others:
+            _ollama_sync("POST", "/api/generate", {"model": name, "keep_alive": 0})
+        time.sleep(1.5)
+
+    # 2) confirm a drained slot (nothing else holding VRAM)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if all(m == model for m in _resident()):
+            break
+        time.sleep(0.5)
+
+    # 3) preload target. Even if our HTTP call gives up (slow disk), the load
+    # continues server-side — the verify loop below is the source of truth.
+    if ollama_alive(1.0):
+        try:
+            r = _ollama_sync("POST", "/api/generate",
+                             {"model": model, "keep_alive": keep, "prompt": "",
+                              "stream": False, "options": opts}, timeout=180)
+            if isinstance(r, dict) and r.get("error"):
+                raise HTTPException(502, f"Ollama rejected the load: {r['error']}")
+        except httpx.HTTPError:
+            pass
+
+    # 4) verify resident
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        if model in _resident():
+            return {"ok": True, "model": model, "resident": _resident(),
+                    "gpu": gpu_info()}
+        time.sleep(1)
+    raise HTTPException(502, f"{model} did not become resident within 120s — "
+                             f"see ollama-serve.log in {CONFIG_DIR}")
+
+
+@app.post("/api/unload")
+def api_unload(request: Request, body: dict = Body(...)):
+    """Release one model; release is not idempotent under concurrency -> retry + verify."""
+    check_auth(request)
+    model = body.get("model")
+    if not model:
+        raise HTTPException(400, "model required")
+    for _ in range(3):
+        if model not in _resident():
+            return {"ok": True, "model": model, "resident": _resident()}
+        _ollama_sync("POST", "/api/generate", {"model": model, "keep_alive": 0})
+        time.sleep(1.5)
+    if model in _resident():
+        raise HTTPException(502, f"{model} still resident after 3 unload attempts")
+    return {"ok": True, "model": model, "resident": _resident()}
 
 
 # --------------------------------------------------------------------------- routes: ollama proxy
