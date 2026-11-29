@@ -161,9 +161,14 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
     <div class="card">
       <div class="grid c2">
         <div class="field"><label>Bind address (OLLAMA_HOST)</label>
-          <input id="f_bind" placeholder="0.0.0.0:11434">
+          <input id="f_bind" list="bindChoices" placeholder="0.0.0.0:11434">
+          <datalist id="bindChoices">
+            <option value="0.0.0.0:11434">all interfaces</option>
+            <option value="127.0.0.1:11434">local only</option>
+          </datalist>
           <div class="help"><code>0.0.0.0:11434</code> serves on all interfaces (LAN);
-            <code>127.0.0.1:11434</code> is local only.</div></div>
+            <code>127.0.0.1:11434</code> is local only; or pick one exact NIC IP
+            (e.g. <code>192.168.0.250:11434</code>) to serve on that interface alone.</div></div>
         <div class="field"><label>Models directory (OLLAMA_MODELS)</label>
           <input id="f_models_dir" placeholder="C:\Users\you\.ollama\models">
           <div class="help">Empty = Ollama default. Existing blobs are not moved automatically.</div></div>
@@ -403,7 +408,10 @@ function renderStatus() {
   $("#btnStop").disabled = !s.ollama_reachable;
 
   const uptime = s.uptime_s ? fmtDur(s.uptime_s) : "—";
-  const load = s.bind.startsWith("0.0.0.") ? "all interfaces (LAN)" : "local only (127.0.0.1)";
+  const host = s.bind.slice(0, s.bind.lastIndexOf(":"));
+  const load = (host === "0.0.0.0" || host === "::" || host === "") ? "all interfaces (LAN)"
+             : (host === "127.0.0.1" || host === "localhost") ? "local only"
+             : "bound to " + host + " (LAN only)";
   $("#statusDetail").innerHTML = `
     <div class="kv"><span class="k">Bind</span><span class="v">${s.bind} — ${load}</span></div>
     <div class="kv"><span class="k">Managed process</span><span class="v">${s.managed ? "pid "+s.managed.pid : "none"}</span></div>
@@ -422,7 +430,7 @@ function renderStatus() {
     ? ips.map(ip => `<div class="kv"><span class="k">${ip}</span><span class="v">http://${ip}:${port}</span></div>`).join("")
     : "No LAN IPv4 address found.";
 
-  $("#firewallNote").style.display = s.bind.startsWith("0.0.0.") ? "block" : "none";
+  $("#firewallNote").style.display = (host === "127.0.0.1" || host === "localhost") ? "none" : "block";
 }
 
 async function adoptExternal() {
@@ -453,6 +461,12 @@ $("#btnRestart").onclick = async () => {
 function fillServerForm() {
   const c = STATUS.config, s = c.server;
   $("#f_bind").value = s.bind; $("#f_models_dir").value = s.models_dir;
+  // IP suggestions: the detected NICs, plus the common presets
+  const port = (s.bind || ":11434").split(":").pop() || "11434";
+  const dl = $("#bindChoices");
+  dl.innerHTML = `<option value="0.0.0.0:${port}">all interfaces</option>` +
+    `<option value="127.0.0.1:${port}">local only</option>` +
+    (STATUS.lan_ips || []).map(ip => `<option value="${ip}:${port}">${ip} (this machine's NIC)</option>`).join("");
   $("#f_keep_alive").value = s.keep_alive; $("#f_num_parallel").value = s.num_parallel;
   $("#f_max_loaded").value = s.max_loaded_models; $("#f_flash").value = s.flash_attention;
   $("#f_kv").value = s.kv_cache_type; $("#f_ctx").value = s.context_length;
@@ -715,7 +729,9 @@ $("#btnSend").onclick = async () => {
 /* ------------------------------ api view ------------------------------ */
 function renderApi() {
   const s = STATUS; if (!s) return;
-  const ip = s.lan_ips[0] || "localhost";
+  const bindHost = s.bind.slice(0, s.bind.lastIndexOf(":"));
+  const ip = (bindHost !== "0.0.0.0" && bindHost !== "::" && bindHost !== "127.0.0.1") ? bindHost
+           : (s.lan_ips[0] || "localhost");
   const base = `http://${ip}:${s.port}`;
   $("#apiBox").innerHTML = `
     <h2 style="margin-top:0">Ollama native API</h2>

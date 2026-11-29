@@ -108,9 +108,13 @@ CONFIG = load_config()
 
 
 def ollama_base() -> str:
-    """Base URL for talking to the local Ollama server."""
-    port = CONFIG["server"]["bind"].rsplit(":", 1)[-1] if ":" in CONFIG["server"]["bind"] else "11434"
-    return f"http://127.0.0.1:{port}"
+    """Base URL for talking to the local Ollama server. If the bind host is a
+    specific interface IP (not 0.0.0.0/[::]), loopback is NOT listening — talk
+    to the bound IP directly."""
+    host, _, port = CONFIG["server"]["bind"].rpartition(":")
+    if host in ("0.0.0.0", "::", ""):
+        host = "127.0.0.1"
+    return f"http://{host}:{port or 11434}"
 
 
 def server_env() -> dict[str, str]:
@@ -390,8 +394,9 @@ def server_start(request: Request, force: bool = False):
     save_state(STATE)
     if not wait_healthy(30):
         raise HTTPException(502, f"Started ollama (pid {proc.pid}) but it did not become "
-                                 f"healthy on port {ollama_base().rsplit(':', 1)[-1]} within 30s. "
-                                 "Check the Windows Firewall prompt or try Restart.")
+                                 f"healthy within 30s. Likely causes: Windows Firewall prompt, "
+                                 f"or the bind address '{CONFIG['server']['bind']}' is not an "
+                                 f"IP that exists on this machine. See manager.log.")
     return {"ok": True, "pid": proc.pid}
 
 
