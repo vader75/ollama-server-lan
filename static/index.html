@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ollama LAN Manager</title>
+<style>
+:root{
+  --bg:#0e1116; --panel:#161a22; --panel2:#1c212c; --border:#28303f;
+  --text:#e7ebf2; --muted:#8b93a5; --accent:#4f8cff; --accent2:#3b6fd4;
+  --ok:#3fbf7f; --warn:#e0a83f; --err:#e05c5c; --mono:ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.5 "Segoe UI",system-ui,sans-serif;display:flex}
+a{color:var(--accent);text-decoration:none}
+button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid var(--border);
+  background:var(--panel2);color:var(--text);padding:6px 14px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:var(--accent2)}
+button.danger{border-color:var(--err);color:var(--err)}
+button.danger:hover{background:var(--err);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{font:inherit;color:var(--text);background:var(--panel2);
+  border:1px solid var(--border);border-radius:6px;padding:6px 10px;width:100%}
+input:focus,select,textarea:focus{outline:none;border-color:var(--accent)}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+code{font-family:var(--mono);font-size:12.5px;background:var(--panel2);
+  border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+
+/* layout */
+aside{width:210px;min-width:210px;background:var(--panel);border-right:1px solid var(--border);
+  padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:600;font-size:15px;padding:4px 10px 14px;letter-spacing:.2px}
+.brand small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+nav button{display:block;width:100%;text-align:left;border:none;background:none;
+  padding:8px 10px;border-radius:6px;color:var(--muted)}
+nav button:hover{color:var(--text);background:var(--panel2)}
+nav button.active{color:var(--text);background:var(--panel2);
+  box-shadow:inset 2px 0 0 var(--accent)}
+aside .foot{margin-top:auto;padding:8px 10px;color:var(--muted);font-size:11.5px}
+main{flex:1;padding:26px 30px;max-width:1060px;overflow-y:auto}
+h1{font-size:19px;margin:0 0 4px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);
+  margin:26px 0 10px}
+.sub{color:var(--muted);margin-bottom:18px}
+.view{display:none}.view.active{display:block}
+
+/* cards & grids */
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px 18px}
+.grid{display:grid;gap:14px}
+.grid.c2{grid-template-columns:1fr 1fr}
+.grid.c3{grid-template-columns:repeat(3,1fr)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:5px 0;
+  border-bottom:1px solid var(--border);font-size:13px}
+.kv:last-child{border-bottom:none}
+.kv .k{color:var(--muted)}
+.kv .v{font-family:var(--mono);text-align:right;word-break:break-all}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;
+  padding:2px 11px;font-size:12px;border:1px solid var(--border)}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.pill.ok{color:var(--ok);border-color:var(--ok)} .pill.ok .dot{background:var(--ok)}
+.pill.err{color:var(--err);border-color:var(--err)} .pill.err .dot{background:var(--err)}
+.pill.warn{color:var(--warn);border-color:var(--warn)} .pill.warn .dot{background:var(--warn)}
+.help{font-size:12px;color:var(--muted);margin-top:4px}
+.bar{height:8px;border-radius:5px;background:var(--panel2);border:1px solid var(--border);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);width:0%}
+.bar.green>i{background:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--muted);text-align:left;font-weight:500;font-size:12px;
+  padding:8px 10px;border-bottom:1px solid var(--border)}
+td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+td.mono,th.mono{font-family:var(--mono);font-size:12.5px}
+tr:hover td{background:rgba(79,140,255,.05)}
+.actions{white-space:nowrap}.actions button{padding:3px 10px;font-size:12px}
+.field{margin-bottom:12px}
+.notice{border:1px solid var(--border);border-left:3px solid var(--warn);
+  background:var(--panel2);border-radius:6px;padding:10px 14px;font-size:13px;margin:12px 0}
+.notice.err{border-left-color:var(--err)} .notice.ok{border-left-color:var(--ok)}
+pre{background:var(--panel2);border:1px solid var(--border);border-radius:8px;
+  padding:12px 14px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;margin:8px 0}
+.copybtn{padding:2px 8px;font-size:11px;margin-left:8px}
+.chat{display:flex;flex-direction:column;gap:10px;min-height:120px;max-height:430px;
+  overflow-y:auto;padding:4px 2px}
+.msg{border-radius:10px;padding:9px 13px;max-width:82%;white-space:pre-wrap;word-break:break-word}
+.msg.user{background:var(--accent);color:#fff;align-self:flex-end}
+.msg.assistant{background:var(--panel2);border:1px solid var(--border);align-self:flex-start}
+.msg .who{font-size:11px;color:var(--muted);margin-bottom:2px}
+details{border:1px solid var(--border);border-radius:8px;padding:8px 14px;margin-top:10px}
+summary{cursor:pointer;color:var(--muted);font-size:13px}
+#tokenOverlay{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;
+  align-items:center;justify-content:center;z-index:50}
+#tokenOverlay .card{width:360px}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--border);
+  border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<aside>
+  <div class="brand">Ollama LAN Manager<small>control panel</small></div>
+  <nav id="nav">
+    <button data-view="status" class="active">Status</button>
+    <button data-view="server">Server</button>
+    <button data-view="models">Models</button>
+    <button data-view="runner">Runner</button>
+    <button data-view="playground">Playground</button>
+    <button data-view="api">API / LAN</button>
+  </nav>
+  <div class="foot" id="footVersion"></div>
+</aside>
+
+<main>
+  <!-- ============================== STATUS ============================== -->
+  <section class="view active" id="view-status">
+    <h1>Status</h1>
+    <div class="sub">Live view of the Ollama server this app manages.</div>
+
+    <div class="card" id="statusCard">
+      <div class="row" style="justify-content:space-between">
+        <div class="row">
+          <span class="pill" id="stPill"><span class="dot"></span><span id="stText">checking…</span></span>
+          <span id="stVersion" style="color:var(--muted)"></span>
+        </div>
+        <div class="row">
+          <button class="primary" id="btnStart">Start</button>
+          <button id="btnRestart">Restart</button>
+          <button class="danger" id="btnStop">Stop</button>
+        </div>
+      </div>
+      <div id="statusDetail" style="margin-top:14px"></div>
+    </div>
+
+    <div class="grid c2" style="margin-top:14px">
+      <div class="card">
+        <h2 style="margin-top:0">GPU</h2>
+        <div id="gpuBox">—</div>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0">LAN addresses</h2>
+        <div id="lanBox">—</div>
+      </div>
+    </div>
+
+    <div class="notice" id="firewallNote" style="display:none">
+      First LAN start: allow <code>ollama.exe</code> through the Windows Firewall prompt
+      (private networks). Nothing is served on the LAN until it is allowed.
+    </div>
+  </section>
+
+  <!-- ============================== SERVER ============================== -->
+  <section class="view" id="view-server">
+    <h1>Server</h1>
+    <div class="sub">Environment levers applied to <code>ollama serve</code> on start.
+      Empty fields use Ollama's built-in default.</div>
+
+    <div class="card">
+      <div class="grid c2">
+        <div class="field"><label>Bind address (OLLAMA_HOST)</label>
+          <input id="f_bind" placeholder="0.0.0.0:11434">
+          <div class="help"><code>0.0.0.0:11434</code> serves on all interfaces (LAN);
+            <code>127.0.0.1:11434</code> is local only.</div></div>
+        <div class="field"><label>Models directory (OLLAMA_MODELS)</label>
+          <input id="f_models_dir" placeholder="C:\Users\you\.ollama\models">
+          <div class="help">Empty = Ollama default. Existing blobs are not moved automatically.</div></div>
+        <div class="field"><label>Keep alive (OLLAMA_KEEP_ALIVE)</label>
+          <input id="f_keep_alive" placeholder="5m">
+          <div class="help">How long a model stays loaded. <code>5m</code>, <code>1h</code>, <code>-1</code> (forever), <code>0</code> (unload immediately).</div></div>
+        <div class="field"><label>Parallel requests (OLLAMA_NUM_PARALLEL)</label>
+          <input id="f_num_parallel" placeholder="auto">
+          <div class="help">Concurrent requests per model. More parallel = more VRAM per request slot.</div></div>
+        <div class="field"><label>Max loaded models (OLLAMA_MAX_LOADED_MODELS)</label>
+          <input id="f_max_loaded" placeholder="auto (3×parallel)">
+          <div class="help">Models kept in VRAM simultaneously before LRU eviction.</div></div>
+        <div class="field"><label>Flash attention (OLLAMA_FLASH_ATTENTION)</label>
+          <select id="f_flash"><option value="">default</option><option value="1">enabled</option><option value="0">disabled</option></select>
+          <div class="help">Usually improves speed/VRAM; verify output quality on your model.</div></div>
+        <div class="field"><label>KV cache quant (OLLAMA_KV_CACHE_TYPE)</label>
+          <select id="f_kv"><option value="">f16 (default)</option><option value="q8_0">q8_0 (~½ KV memory)</option><option value="q4_0">q4_0 (~¼ KV memory)</option></select>
+          <div class="help">Needs flash attention enabled to take effect.</div></div>
+        <div class="field"><label>Context length (OLLAMA_CONTEXT_LENGTH)</label>
+          <input id="f_ctx" placeholder="4096">
+          <div class="help">Server-wide default context window; per-request <code>num_ctx</code> overrides it.</div></div>
+        <div class="field"><label>Max queued requests (OLLAMA_MAX_QUEUE)</label>
+          <input id="f_max_queue" placeholder="512"></div>
+        <div class="field"><label>Load timeout, seconds (OLLAMA_LOAD_TIMEOUT)</label>
+          <input id="f_load_timeout" placeholder="300"></div>
+        <div class="field"><label>GPU overhead, bytes (OLLAMA_GPU_OVERHEAD)</label>
+          <input id="f_gpu_overhead" placeholder="e.g. 536870912">
+          <div class="help">VRAM reserved for the desktop / other apps.</div></div>
+        <div class="field"><label>Spread scheduling (OLLAMA_SCHED_SPREAD)</label>
+          <select id="f_spread"><option value="">default</option><option value="1">spread across GPUs</option><option value="0">prefer one GPU</option></select></div>
+        <div class="field" style="grid-column:1/-1"><label>Allowed origins (OLLAMA_ORIGINS)</label>
+          <input id="f_origins" placeholder="*">
+          <div class="help">Comma-separated. <code>*</code> allows every origin (fine inside a home LAN).</div></div>
+        <div class="field" style="grid-column:1/-1"><label>Ollama executable</label>
+          <input id="f_exe" placeholder="C:\...\ollama.exe"></div>
+      </div>
+
+      <details><summary>Extra OLLAMA_* environment levers</summary>
+        <div class="row" style="margin-top:10px" id="extraEnvRows"></div>
+        <button id="btnAddEnv" style="margin-top:8px">+ add lever</button>
+      </details>
+
+      <div class="row" style="margin-top:16px">
+        <button class="primary" id="btnSaveCfg">Save</button>
+        <button id="btnApplyCfg">Apply &amp; restart server</button>
+        <span class="help" id="cfgMsg"></span>
+      </div>
+    </div>
+
+    <h2>Effective environment on next start</h2>
+    <pre id="envPreview"></pre>
+
+    <h2>Manager</h2>
+    <div class="card">
+      <div class="grid c2">
+        <div class="field"><label>Manager bind (UI + control API)</label>
+          <input id="f_mgr_bind" placeholder="127.0.0.1:8787">
+          <div class="help">Change to <code>0.0.0.0:8787</code> to reach this panel from other machines. Takes effect after restarting the manager app.</div></div>
+        <div class="field"><label>Manager access token (optional)</label>
+          <input id="f_mgr_token" placeholder="empty = no token">
+          <div class="help">When set, every control call needs this token. Required if the manager is LAN-exposed.</div></div>
+      </div>
+      <div class="row"><button id="btnSaveMgr" class="primary">Save manager settings</button>
+        <span class="help">Restart the manager app to change its bind address.</span></div>
+    </div>
+  </section>
+
+  <!-- ============================== MODELS ============================== -->
+  <section class="view" id="view-models">
+    <h1>Models</h1>
+    <div class="sub">Installed models, pulling new ones, and the registry on disk.</div>
+
+    <div class="card">
+      <div class="row">
+        <input id="pullName" style="max-width:380px" placeholder="model name, e.g. qwen3:8b">
+        <button class="primary" id="btnPull">Pull</button>
+        <span id="pullHint" class="help"></span>
+      </div>
+      <div class="bar" style="margin-top:10px" id="pullBarWrap" hidden><i id="pullBar"></i></div>
+      <div class="help" id="pullStatus" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card" style="margin-top:14px;padding:0;overflow-x:auto">
+      <table id="modelsTable">
+        <thead><tr><th>Name</th><th>Size</th><th>Params</th><th>Quant</th><th>Modified</th><th class="actions">Actions</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <details style="margin-top:14px"><summary>Registry location</summary>
+      <pre id="registryInfo"></pre></details>
+  </section>
+
+  <!-- ============================== RUNNER ============================== -->
+  <section class="view" id="view-runner">
+    <h1>Runner</h1>
+    <div class="sub">Load models into memory with explicit runner levers, or unload them to free VRAM.</div>
+
+    <div class="card">
+      <h2 style="margin-top:0">Loaded now</h2>
+      <div style="overflow-x:auto"><table id="psTable">
+        <thead><tr><th>Model</th><th>VRAM</th><th>Expires</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2 style="margin-top:0">Load a model</h2>
+      <div class="grid" style="grid-template-columns:2fr 1fr 1fr 1fr auto">
+        <div class="field"><label>Model</label><select id="runModel"></select></div>
+        <div class="field"><label>Keep alive</label><input id="runKeepAlive" placeholder="10m">
+          <div class="help"><code>-1</code> forever · <code>0</code> unload</div></div>
+        <div class="field"><label>Context (num_ctx)</label><input id="runCtx" placeholder="4096"></div>
+        <div class="field"><label>GPU layers (num_gpu)</label><input id="runGpu" placeholder="all"></div>
+        <div class="field"><label>&nbsp;</label><button class="primary" id="btnLoad">Load</button></div>
+      </div>
+      <div class="row"><button class="danger" id="btnUnloadSel">Unload selected</button>
+        <span class="help" id="runMsg"></span></div>
+      <div class="notice" style="margin-top:12px">
+        Loading sends an empty generate request with these options — the model is loaded into
+        VRAM and kept for the keep-alive duration, ready for instant responses from any LAN client.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== PLAYGROUND ============================== -->
+  <section class="view" id="view-playground">
+    <h1>Playground</h1>
+    <div class="sub">Chat with any installed model; every request-level lever is adjustable.</div>
+    <div class="card">
+      <div class="grid c3">
+        <div class="field"><label>Model</label><select id="chatModel"></select></div>
+        <div class="field"><label>System prompt</label><input id="chatSystem" placeholder="You are a helpful assistant."></div>
+        <div class="field"><label>Keep alive</label><input id="chatKeepAlive" placeholder="10m"></div>
+      </div>
+      <details><summary>Request options</summary>
+        <div class="grid c3" style="margin-top:10px">
+          <div class="field"><label>temperature</label><input id="o_temperature" placeholder="0.8"></div>
+          <div class="field"><label>top_p</label><input id="o_top_p" placeholder="0.9"></div>
+          <div class="field"><label>top_k</label><input id="o_top_k" placeholder="40"></div>
+          <div class="field"><label>num_ctx</label><input id="o_num_ctx" placeholder="4096"></div>
+          <div class="field"><label>num_predict</label><input id="o_num_predict" placeholder="-1"></div>
+          <div class="field"><label>repeat_penalty</label><input id="o_repeat_penalty" placeholder="1.1"></div>
+          <div class="field"><label>seed</label><input id="o_seed" placeholder="random"></div>
+          <div class="field"><label>num_thread</label><input id="o_num_thread" placeholder="auto"></div>
+          <div class="field"><label>stop sequences (, separated)</label><input id="o_stop" placeholder=""></div>
+        </div>
+      </details>
+      <div class="chat" id="chatLog"></div>
+      <div class="row" style="margin-top:10px">
+        <input id="chatInput" placeholder="Send a message… (Enter)" style="flex:1">
+        <button class="primary" id="btnSend">Send</button>
+        <button id="btnClearChat">Clear</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== API ============================== -->
+  <section class="view" id="view-api">
+    <h1>API / LAN</h1>
+    <div class="sub">Endpoints other apps on the network can use. Host shown is the primary LAN IP.</div>
+    <div class="card" id="apiBox"></div>
+    <div class="notice">
+      If LAN clients cannot connect: allow <code>ollama.exe</code> in Windows Firewall
+      (private networks), and confirm the bind address on the Server tab is
+      <code>0.0.0.0:11434</code>.
+    </div>
+  </section>
+</main>
+
+<!-- token prompt -->
+<div id="tokenOverlay">
+  <div class="card">
+    <h2 style="margin-top:0">Manager token</h2>
+    <input id="tokenInput" placeholder="paste the manager token">
+    <div class="row" style="margin-top:12px;justify-content:flex-end">
+      <button class="primary" id="tokenSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+let TOKEN = localStorage.getItem("olm_token") || "";
+let MODELS = [], STATUS = null;
+
+async function api(path, opts = {}) {
+  opts.headers = Object.assign({"Content-Type": "application/json"},
+    opts.headers || {}, TOKEN ? {"X-Manager-Token": TOKEN} : {});
+  const r = await fetch(path, opts);
+  if (r.status === 401) { $("#tokenOverlay").style.display = "flex"; throw new Error("401"); }
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { msg = (await r.json()).detail || msg; } catch {}
+    throw new Error(msg);
+  }
+  return r;
+}
+const apiJson = async (p, o) => (await api(p, o)).json();
+
+const fmtSize = b => b >= 1e9 ? (b/1e9).toFixed(2)+" GB" : b >= 1e6 ? (b/1e6).toFixed(1)+" MB" : b+" B";
+const fmtAgo = iso => { const s=(Date.now()-new Date(iso))/1e3;
+  const u=[[86400,"d"],[3600,"h"],[60,"m"]];for(const[n,l]of u){if(s>=n)return Math.floor(s/n)+l}return Math.floor(s)+"s";};
+const fmtDur = s => s==null?"":s>=3600?(s/3600).toFixed(1)+"h":s>=60?(s/60).toFixed(0)+"m":Math.floor(s)+"s";
+
+/* ------------------------------ navigation ------------------------------ */
+$("#nav").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  $$("#nav button").forEach(x => x.classList.toggle("active", x === b));
+  $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + b.dataset.view));
+  if (b.dataset.view === "models") loadModels();
+  if (b.dataset.view === "runner") { loadRunner(); }
+  if (b.dataset.view === "api") renderApi();
+});
+
+/* ------------------------------ status ------------------------------ */
+async function refreshStatus() {
+  try {
+    STATUS = await apiJson("/api/status");
+    renderStatus();
+  } catch (e) { /* 401 handled globally */ }
+}
+
+function renderStatus() {
+  const s = STATUS;
+  const pill = $("#stPill"), txt = $("#stText");
+  pill.classList.remove("ok","err","warn");
+  if (s.ollama_reachable && s.managed) { pill.classList.add("ok"); txt.textContent = "running (managed)"; }
+  else if (s.ollama_reachable) { pill.classList.add("warn"); txt.textContent = "running (external)"; }
+  else { pill.classList.add("err"); txt.textContent = "stopped"; }
+  $("#stVersion").textContent = s.version ? "Ollama " + s.version : "";
+  $("#footVersion").textContent = s.version ? "Ollama " + s.version : "";
+
+  $("#btnStart").disabled = s.ollama_reachable;
+  $("#btnStop").disabled = !s.ollama_reachable;
+
+  const uptime = s.uptime_s ? fmtDur(s.uptime_s) : "—";
+  const load = s.bind.startsWith("0.0.0.") ? "all interfaces (LAN)" : "local only (127.0.0.1)";
+  $("#statusDetail").innerHTML = `
+    <div class="kv"><span class="k">Bind</span><span class="v">${s.bind} — ${load}</span></div>
+    <div class="kv"><span class="k">Managed process</span><span class="v">${s.managed ? "pid "+s.managed.pid : "none"}</span></div>
+    <div class="kv"><span class="k">Uptime</span><span class="v">${uptime}</span></div>
+    <div class="kv"><span class="k">External processes</span><span class="v">${s.external.length ? s.external.map(p=>`${p.name} (pid ${p.pid})`).join(", ") : "none"}</span></div>
+    ${s.external.length && !s.managed ? `<div class="row" style="margin-top:8px"><button class="primary" onclick="adoptExternal()">Adopt external server</button><button onclick="restartManaged()">Restart as managed</button></div>` : ""}`;
+
+  const g = s.gpu;
+  $("#gpuBox").innerHTML = g ? `
+    <div class="kv"><span class="k">GPU</span><span class="v">${g.name}</span></div>
+    <div class="kv"><span class="k">VRAM used / total</span><span class="v">${g.used_mb} / ${g.total_mb} MiB</span></div>
+    <div class="bar green" style="margin-top:8px"><i style="width:${(100*g.used_mb/g.total_mb).toFixed(1)}%"></i></div>` : "No GPU info available.";
+
+  const port = s.port, ips = s.lan_ips;
+  $("#lanBox").innerHTML = ips.length
+    ? ips.map(ip => `<div class="kv"><span class="k">${ip}</span><span class="v">http://${ip}:${port}</span></div>`).join("")
+    : "No LAN IPv4 address found.";
+
+  $("#firewallNote").style.display = s.bind.startsWith("0.0.0.") ? "block" : "none";
+}
+
+async function adoptExternal() {
+  try { await apiJson("/api/server/adopt", {method:"POST"}); await refreshStatus(); }
+  catch (e) { alert(e.message); }
+}
+async function restartManaged() {
+  try { await apiJson("/api/server/restart", {method:"POST"}); await refreshStatus(); }
+  catch (e) { alert(e.message); }
+}
+
+$("#btnStart").onclick = async () => {
+  if (STATUS && !STATUS.managed && STATUS.external.length) {
+    if (!confirm("An Ollama instance this app didn't start is running.\nStop it and start a managed server?")) return;
+    await api("/api/server/start?force=true", {method:"POST"});
+  } else await api("/api/server/start", {method:"POST"});
+  await refreshStatus();
+};
+$("#btnStop").onclick = async () => {
+  if (!confirm("Stop the Ollama server? LAN clients will lose access.")) return;
+  await api("/api/server/stop", {method:"POST"}); await refreshStatus();
+};
+$("#btnRestart").onclick = async () => {
+  await api("/api/server/restart", {method:"POST"}); await refreshStatus();
+};
+
+/* ------------------------------ server config ------------------------------ */
+function fillServerForm() {
+  const c = STATUS.config, s = c.server;
+  $("#f_bind").value = s.bind; $("#f_models_dir").value = s.models_dir;
+  $("#f_keep_alive").value = s.keep_alive; $("#f_num_parallel").value = s.num_parallel;
+  $("#f_max_loaded").value = s.max_loaded_models; $("#f_flash").value = s.flash_attention;
+  $("#f_kv").value = s.kv_cache_type; $("#f_ctx").value = s.context_length;
+  $("#f_max_queue").value = s.max_queue; $("#f_load_timeout").value = s.load_timeout;
+  $("#f_gpu_overhead").value = s.gpu_overhead; $("#f_spread").value = s.sched_spread;
+  $("#f_origins").value = (s.origins||[]).join(", "); $("#f_exe").value = c.ollama_exe;
+  $("#f_mgr_bind").value = c.manager.bind; $("#f_mgr_token").value = c.manager.token || "";
+  renderExtraEnv(s.extra_env || {});
+  $("#envPreview").textContent = Object.entries(STATUS.env_preview)
+    .map(([k,v])=>`${k}=${v}`).sort().join("\n") || "(all defaults)";
+  $("#registryInfo").textContent = c.ollama_exe;
+}
+function renderExtraEnv(extra) {
+  $("#extraEnvRows").innerHTML = "";
+  Object.entries(extra).forEach(([k,v]) => addEnvRow(k, v));
+  if (!Object.keys(extra).length) addEnvRow("", "");
+}
+function addEnvRow(k = "", v = "") {
+  const row = document.createElement("div");
+  row.className = "row"; row.style.width = "100%";
+  row.innerHTML = `<input class="ek" placeholder="OLLAMA_SOMETHING" style="max-width:280px" value="${k}">` +
+                  `<input class="ev" placeholder="value" style="max-width:280px" value="${v}">` +
+                  `<button class="danger" onclick="this.parentElement.remove()">×</button>`;
+  $("#extraEnvRows").appendChild(row);
+}
+$("#btnAddEnv").onclick = () => addEnvRow();
+
+function collectServer() {
+  return {
+    ollama_exe: $("#f_exe").value.trim(),
+    server: {
+      bind: $("#f_bind").value.trim(),
+      models_dir: $("#f_models_dir").value.trim(),
+      keep_alive: $("#f_keep_alive").value.trim(),
+      num_parallel: $("#f_num_parallel").value.trim(),
+      max_loaded_models: $("#f_max_loaded").value.trim(),
+      flash_attention: $("#f_flash").value,
+      kv_cache_type: $("#f_kv").value,
+      sched_spread: $("#f_spread").value,
+      gpu_overhead: $("#f_gpu_overhead").value.trim(),
+      max_queue: $("#f_max_queue").value.trim(),
+      context_length: $("#f_ctx").value.trim(),
+      load_timeout: $("#f_load_timeout").value.trim(),
+      origins: $("#f_origins").value.split(",").map(s=>s.trim()).filter(Boolean),
+    },
+    extra_env: Object.fromEntries(
+      $$("#extraEnvRows .row").map(r => [r.querySelector(".ek").value.trim(), r.querySelector(".ev").value.trim()])
+        .filter(([k,v]) => k && v)),
+    manager: { bind: $("#f_mgr_bind").value.trim(), token: $("#f_mgr_token").value },
+  };
+}
+$("#btnSaveCfg").onclick = async () => {
+  try { STATUS = await apiJson("/api/config", {method:"PUT", body: JSON.stringify(collectServer())});
+    fillServerForm(); $("#cfgMsg").textContent = "Saved. Restart the server to apply server levers."; }
+  catch (e) { $("#cfgMsg").textContent = e.message; }
+};
+$("#btnApplyCfg").onclick = async () => {
+  if (!confirm("Save all levers and restart the Ollama server now?\nLoaded models are unloaded and LAN clients see a short outage.")) return;
+  try {
+    await apiJson("/api/config", {method:"PUT", body: JSON.stringify(collectServer())});
+    $("#cfgMsg").textContent = "Restarting server…";
+    await api("/api/server/restart", {method:"POST"});
+    await refreshStatus(); fillServerForm();
+    $("#cfgMsg").textContent = "Applied and restarted.";
+  } catch (e) { $("#cfgMsg").textContent = e.message; }
+};
+$("#btnSaveMgr").onclick = async () => {
+  try {
+    await apiJson("/api/config", {method:"PUT", body: JSON.stringify({manager:{bind:$("#f_mgr_bind").value.trim(), token:$("#f_mgr_token").value}})});
+    $("#cfgMsg").textContent = "Manager settings saved.";
+    if ($("#f_mgr_token").value !== TOKEN) { TOKEN = $("#f_mgr_token").value; localStorage.setItem("olm_token", TOKEN); }
+  } catch (e) { $("#cfgMsg").textContent = e.message; }
+};
+
+/* ------------------------------ models ------------------------------ */
+async function loadModels() {
+  try {
+    const tags = await apiJson("/api/ollama/api/tags");
+    MODELS = tags.models || [];
+    const tb = $("#modelsTable tbody");
+    tb.innerHTML = MODELS.map(m => `
+      <tr>
+        <td class="mono">${m.name}</td>
+        <td>${fmtSize(m.size)}</td>
+        <td>${(m.details && m.details.parameter_size) || "—"}</td>
+        <td>${(m.details && m.details.quantization_level) || "—"}</td>
+        <td>${fmtAgo(m.modified_at)} ago</td>
+        <td class="actions"><button onclick="showDetails('${m.name}')">Details</button>
+            <button class="danger" onclick="deleteModel('${m.name}')">Delete</button></td>
+      </tr>`).join("") || `<tr><td colspan="6" style="color:var(--muted)">No models installed.</td></tr>`;
+    fillModelSelects();
+  } catch (e) { $("#pullHint").textContent = e.message; }
+}
+
+async function showDetails(name) {
+  try {
+    const d = await apiJson("/api/ollama/api/show", {method:"POST", body: JSON.stringify({model:name})});
+    const info = d.details ? `${d.details.family} · ${d.details.parameter_size} · ${d.details.quantization_level}` : "";
+    const params = Object.entries(d.parameters ? Object.fromEntries(d.parameters.split("\n").filter(Boolean).map(l=>{const i=l.indexOf(" ");return [l.slice(0,i), l.slice(i+1).trim()];})) : {});
+    alert(`${name}\n${info}\n\nmodified: ${d.modified_at||"—"}\n\nparameters:\n${params.map(([k,v])=>`  ${k} = ${v}`).join("\n")||"(none)"}\n\ncapabilities: ${(d.capabilities||[]).join(", ")||"—"}`);
+  } catch (e) { alert(e.message); }
+}
+async function deleteModel(name) {
+  if (!confirm(`Delete ${name} from disk? This frees its blobs permanently.`)) return;
+  await api("/api/ollama/api/delete", {method:"DELETE", body: JSON.stringify({model:name})});
+  loadModels();
+}
+
+$("#btnPull").onclick = async () => {
+  const name = $("#pullName").value.trim();
+  if (!name) return;
+  $("#btnPull").disabled = true; $("#pullBarWrap").hidden = false;
+  $("#pullStatus").textContent = "starting…"; $("#pullBar").style.width = "0%";
+  try {
+    const r = await api("/api/ollama/api/pull", {method:"POST", body: JSON.stringify({model:name, stream:true})});
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "", lastPct = -1;
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i+1);
+        if (!line) continue;
+        const j = JSON.parse(line);
+        if (j.error) throw new Error(j.error);
+        if (j.total) {
+          const pct = Math.floor(100 * (j.completed||0) / j.total);
+          if (pct !== lastPct) { $("#pullBar").style.width = pct+"%"; lastPct = pct; }
+          $("#pullStatus").textContent = `${pct}%  ${fmtSize(j.completed||0)} / ${fmtSize(j.total)}`;
+        } else $("#pullStatus").textContent = j.status || "";
+      }
+    }
+    $("#pullStatus").textContent = "✓ pulled " + name;
+    loadModels();
+  } catch (e) { $("#pullStatus").textContent = "Error: " + e.message; }
+  $("#btnPull").disabled = false;
+};
+
+/* ------------------------------ runner ------------------------------ */
+async function loadRunner() {
+  try {
+    const [ps, defaults] = await Promise.all([apiJson("/api/ollama/api/ps"), apiJson("/api/config")]);
+    const rd = defaults.config.runner_defaults;
+    if ($("#runKeepAlive").value === "") $("#runKeepAlive").value = rd.keep_alive;
+    if ($("#runCtx").value === "") $("#runCtx").value = rd.num_ctx;
+    if ($("#runGpu").value === "") $("#runGpu").value = rd.num_gpu;
+    const tb = $("#psTable tbody");
+    tb.innerHTML = (ps.models||[]).map(m => {
+      const expS = m.expires_at ? (new Date(m.expires_at) - Date.now()) / 1e3 : null;
+      const expTxt = expS == null ? "—" : (expS < 0 ? "unloading…" : "in " + fmtDur(expS));
+      return `<tr><td class="mono"><input type="radio" name="psm" value="${m.name}"> ${m.name}</td>
+      <td class="mono">${fmtSize(m.size_vram || m.size)}</td>
+      <td>${expTxt}</td></tr>`;
+    }).join("") || `<tr><td colspan="3" style="color:var(--muted)">Nothing loaded.</td></tr>`;
+  } catch (e) { $("#runMsg").textContent = e.message; }
+  fillModelSelects();
+}
+
+function fillModelSelects() {
+  const opts = MODELS.map(m => `<option value="${m.name}">${m.name}</option>`).join("");
+  $("#runModel").innerHTML = opts;
+  $("#chatModel").innerHTML = opts;
+  if (STATUS && STATUS.config) {
+    const d = STATUS.config.runner_defaults;
+    if ($("#runCtx").value === "" && d.num_ctx) $("#runCtx").value = d.num_ctx;
+    if ($("#runKeepAlive").value === "" && d.keep_alive) $("#runKeepAlive").value = d.keep_alive;
+  }
+}
+
+$("#btnLoad").onclick = async () => {
+  const model = $("#runModel").value;
+  if (!model) return;
+  const keep = $("#runKeepAlive").value.trim() || "10m";
+  const body = {model, keep_alive: keep, prompt: "", stream:false};
+  const opts = {};
+  if ($("#runCtx").value) opts.num_ctx = +$("#runCtx").value;
+  if ($("#runGpu").value) opts.num_gpu = +$("#runGpu").value;
+  if (Object.keys(opts).length) body.options = opts;
+  $("#runMsg").innerHTML = `<span class="spinner"></span> loading ${model}…`;
+  try {
+    await api("/api/ollama/api/generate", {method:"POST", body: JSON.stringify(body)});
+    $("#runMsg").textContent = `✓ ${model} loaded (keep_alive ${keep})`;
+    loadRunner();
+  } catch (e) { $("#runMsg").textContent = "Error: " + e.message; }
+};
+$("#btnUnloadSel").onclick = async () => {
+  const sel = document.querySelector("input[name=psm]:checked");
+  if (!sel) { $("#runMsg").textContent = "Select a loaded model first."; return; }
+  const name = sel.value;
+  try {
+    await api("/api/ollama/api/generate", {method:"POST", body: JSON.stringify({model:name, keep_alive:0})});
+    $("#runMsg").textContent = `✓ ${name} unloaded`; loadRunner();
+  } catch (e) { $("#runMsg").textContent = "Error: " + e.message; }
+};
+
+/* ------------------------------ playground ------------------------------ */
+let chatBusy = false;
+function chatMsg(role, text) {
+  const el = document.createElement("div");
+  el.className = "msg " + role;
+  el.innerHTML = `<div class="who">${role === "user" ? "you" : "model"}</div><div class="body"></div>`;
+  el.querySelector(".body").textContent = text;
+  $("#chatLog").appendChild(el);
+  $("#chatLog").scrollTop = $("#chatLog").scrollHeight;
+  return el.querySelector(".body");
+}
+
+$("#chatInput").addEventListener("keydown", e => { if (e.key === "Enter") $("#btnSend").click(); });
+$("#btnClearChat").onclick = () => { $("#chatLog").innerHTML = ""; };
+$("#btnSend").onclick = async () => {
+  if (chatBusy) return;
+  const input = $("#chatInput").value.trim();
+  if (!input) return;
+  const model = $("#chatModel").value;
+  if (!model) { alert("No models installed yet."); return; }
+  chatBusy = true; $("#btnSend").disabled = true;
+  $("#chatInput").value = "";
+  chatMsg("user", input);
+
+  // build message history from DOM
+  const history = $$("#chatLog .msg").map(el => ({
+    role: el.classList.contains("user") ? "user" : "assistant",
+    content: el.querySelector(".body").textContent
+  }));
+  const body = {model, messages: history, stream: true};
+  if ($("#chatSystem").value.trim()) body.messages.unshift({role:"system", content:$("#chatSystem").value.trim()});
+  if ($("#chatKeepAlive").value.trim()) body.keep_alive = $("#chatKeepAlive").value.trim();
+  const opts = {};
+  [["temperature"],["top_p"],["top_k"],["num_ctx"],["num_predict"],["repeat_penalty"],["seed"],["num_thread"]].forEach(([k])=>{
+    const v = $("#o_"+k).value.trim(); if (v !== "") opts[k] = isNaN(+v) ? v : +v;
+  });
+  const stop = $("#o_stop").value.trim(); if (stop) opts.stop = stop.split(",").map(s=>s.trim()).filter(Boolean);
+  if (Object.keys(opts).length) body.options = opts;
+
+  const target = chatMsg("assistant", "");
+  try {
+    const r = await api("/api/ollama/api/chat", {method:"POST", body: JSON.stringify(body)});
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i+1);
+        if (!line) continue;
+        const j = JSON.parse(line);
+        if (j.error) throw new Error(j.error);
+        if (j.message && j.message.content) target.textContent += j.message.content;
+        if (j.done && j.done_reason) target.textContent += `\n\n— done (${j.done_reason}${j.total_duration ? ", " + (j.eval_count/(j.total_duration/1e9)).toFixed(1) + " tok/s" : ""})`;
+        $("#chatLog").scrollTop = $("#chatLog").scrollHeight;
+      }
+    }
+  } catch (e) { target.textContent += "\n[error: " + e.message + "]"; }
+  chatBusy = false; $("#btnSend").disabled = false;
+};
+
+/* ------------------------------ api view ------------------------------ */
+function renderApi() {
+  const s = STATUS; if (!s) return;
+  const ip = s.lan_ips[0] || "localhost";
+  const base = `http://${ip}:${s.port}`;
+  $("#apiBox").innerHTML = `
+    <h2 style="margin-top:0">Ollama native API</h2>
+    <div class="kv"><span class="k">Base URL</span><span class="v"><code>${base}</code><button class="copybtn" onclick="copyTxt('${base}')">copy</button></span></div>
+    <pre>curl ${base}/api/chat -d '{"model":"${(MODELS[0]||{name:"MODEL"}).name}","messages":[{"role":"user","content":"hello"}],"stream":false}'</pre>
+    <h2>OpenAI-compatible API</h2>
+    <div class="kv"><span class="k">Base URL</span><span class="v"><code>${base}/v1</code><button class="copybtn" onclick="copyTxt('${base}/v1')">copy</button></span></div>
+    <pre>curl ${base}/v1/chat/completions -H "Content-Type: application/json" \\
+  -d '{"model":"${(MODELS[0]||{name:"MODEL"}).name}","messages":[{"role":"user","content":"hello"}]}'</pre>
+    <h2>Python (OpenAI client)</h2>
+    <pre>from openai import OpenAI
+client = OpenAI(base_url="${base}/v1", api_key="ollama")
+r = client.chat.completions.create(model="${(MODELS[0]||{name:"MODEL"}).name}",
+    messages=[{"role":"user","content":"hello"}])
+print(r.choices[0].message.content)</pre>
+    <div class="help">Point any OpenAI-compatible app at <code>${base}/v1</code> — API key value is ignored.</div>`;
+}
+function copyTxt(t) { navigator.clipboard.writeText(t); }
+
+/* ------------------------------ boot ------------------------------ */
+$("#tokenSave").onclick = () => {
+  TOKEN = $("#tokenInput").value.trim();
+  localStorage.setItem("olm_token", TOKEN);
+  $("#tokenOverlay").style.display = "none";
+  boot();
+};
+async function boot() {
+  try {
+    await refreshStatus();
+    fillServerForm();
+    await loadModels();
+    loadRunner();
+  } catch (e) { /* token overlay already shown on 401 */ }
+}
+boot();
+setInterval(() => { if (STATUS) refreshStatus(); }, 5000);
+setInterval(() => {
+  if ($("#view-runner").classList.contains("active")) loadRunner();
+}, 8000);
+</script>
+</body>
+</html>
