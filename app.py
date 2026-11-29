@@ -10,6 +10,7 @@ Run:  .venv/Scripts/python app.py          (binds per config.manager.bind)
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import socket
@@ -255,9 +256,13 @@ def lan_ips() -> list[str]:
     try:
         for addrs in psutil.net_if_addrs().values():
             for a in addrs:
-                if a.family == socket.AF_INET and not a.address.startswith("127."):
+                if a.family != socket.AF_INET:
+                    continue
+                ip = ipaddress.ip_address(a.address)
+                # skip loopback and link-local (169.254.x APIPA) noise
+                if not ip.is_loopback and not ip.is_link_local:
                     ips.append(a.address)
-    except OSError:
+    except (OSError, ValueError):
         pass
     return ips
 

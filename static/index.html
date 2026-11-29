@@ -161,14 +161,12 @@ summary{cursor:pointer;color:var(--muted);font-size:13px}
     <div class="card">
       <div class="grid c2">
         <div class="field"><label>Bind address (OLLAMA_HOST)</label>
-          <input id="f_bind" list="bindChoices" placeholder="0.0.0.0:11434">
-          <datalist id="bindChoices">
-            <option value="0.0.0.0:11434">all interfaces</option>
-            <option value="127.0.0.1:11434">local only</option>
-          </datalist>
-          <div class="help"><code>0.0.0.0:11434</code> serves on all interfaces (LAN);
-            <code>127.0.0.1:11434</code> is local only; or pick one exact NIC IP
-            (e.g. <code>192.168.0.250:11434</code>) to serve on that interface alone.</div></div>
+          <div class="row" style="flex-wrap:nowrap">
+            <select id="f_bind_host"></select>
+            <input id="f_bind_port" style="max-width:110px" placeholder="11434">
+          </div>
+          <div class="help">Pick the discovered NIC to serve on that interface alone,
+            <code>0.0.0.0</code> for all interfaces, or <code>127.0.0.1</code> for local only.</div></div>
         <div class="field"><label>Models directory (OLLAMA_MODELS)</label>
           <input id="f_models_dir" placeholder="C:\Users\you\.ollama\models">
           <div class="help">Empty = Ollama default. Existing blobs are not moved automatically.</div></div>
@@ -460,13 +458,18 @@ $("#btnRestart").onclick = async () => {
 /* ------------------------------ server config ------------------------------ */
 function fillServerForm() {
   const c = STATUS.config, s = c.server;
-  $("#f_bind").value = s.bind; $("#f_models_dir").value = s.models_dir;
-  // IP suggestions: the detected NICs, plus the common presets
-  const port = (s.bind || ":11434").split(":").pop() || "11434";
-  const dl = $("#bindChoices");
-  dl.innerHTML = `<option value="0.0.0.0:${port}">all interfaces</option>` +
-    `<option value="127.0.0.1:${port}">local only</option>` +
-    (STATUS.lan_ips || []).map(ip => `<option value="${ip}:${port}">${ip} (this machine's NIC)</option>`).join("");
+  // bind dropdown: discovered NICs + presets; current host kept visible even if stale
+  const bind = s.bind || ":11434";
+  const bi = bind.lastIndexOf(":");
+  const host = bi > 0 ? bind.slice(0, bi) : "127.0.0.1";
+  const port = bi > 0 ? bind.slice(bi + 1) : "11434";
+  const entries = [["0.0.0.0", "All interfaces (LAN)"], ["127.0.0.1", "Local machine only"]];
+  (STATUS.lan_ips || []).filter(ip => ip !== "127.0.0.1")
+    .forEach(ip => entries.push([ip, ip + " (this machine's NIC)"]));
+  if (!(host in Object.fromEntries(entries))) entries.push([host, host + " (not on this machine?)"]);
+  $("#f_bind_host").innerHTML = entries.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  $("#f_bind_host").value = host;
+  $("#f_bind_port").value = port;
   $("#f_keep_alive").value = s.keep_alive; $("#f_num_parallel").value = s.num_parallel;
   $("#f_max_loaded").value = s.max_loaded_models; $("#f_flash").value = s.flash_attention;
   $("#f_kv").value = s.kv_cache_type; $("#f_ctx").value = s.context_length;
@@ -498,7 +501,7 @@ function collectServer() {
   return {
     ollama_exe: $("#f_exe").value.trim(),
     server: {
-      bind: $("#f_bind").value.trim(),
+      bind: $("#f_bind_host").value + ":" + ($("#f_bind_port").value.trim() || "11434"),
       models_dir: $("#f_models_dir").value.trim(),
       keep_alive: $("#f_keep_alive").value.trim(),
       num_parallel: $("#f_num_parallel").value.trim(),
